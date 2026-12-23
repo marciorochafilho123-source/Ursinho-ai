@@ -1,0 +1,166 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ursinho IA</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#fff3e6;color:#563c30;
+ font-family:Arial,sans-serif;text-align:center;padding:18px
+}
+h1{color:#9b623e}
+.bear{font-size:105px;animation:bob 2s infinite}
+@keyframes bob{50%{transform:translateY(-10px)}}
+.box{
+ background:white;padding:16px;border-radius:20px;
+ max-width:550px;margin:12px auto;box-shadow:0 5px 20px #0001
+}
+input,button{
+ padding:13px;border-radius:12px;border:1px solid #ddc4ae;
+ font-size:16px
+}
+input{width:100%;margin:6px 0}
+button{background:#a96d47;color:white;border:0;margin:5px;cursor:pointer}
+button:disabled{opacity:.5}
+#answer{
+ text-align:left;white-space:pre-wrap;line-height:1.5;
+ overflow-wrap:anywhere
+}
+#status{color:#98735e;font-size:14px}
+a{color:#9b623e}
+</style>
+</head>
+<body>
+
+<h1>🐻 Ursinho IA</h1>
+<div class="bear" id="bear">🧸</div>
+<p id="status">Olá! Vamos conversar?</p>
+
+<div class="box">
+ <h3>🌐 Pesquisa na Web</h3>
+ <input id="question" placeholder="O que você quer pesquisar?">
+ <button id="search">Pesquisar</button>
+ <button id="mic">🎙️ Falar</button>
+</div>
+
+<div class="box">
+ <h3>💬 Resposta do Ursinho</h3>
+ <div id="answer">Suas respostas aparecerão aqui!</div>
+ <button id="speak">🔊 Falar resposta</button>
+ <button id="stop">⏹ Parar voz</button>
+</div>
+
+<script>
+const question=document.getElementById('question');
+const answer=document.getElementById('answer');
+const status=document.getElementById('status');
+let lastAnswer='';
+
+async function searchWeb(){
+ const q=question.value.trim();
+ if(!q)return;
+
+ status.textContent='🔎 Pesquisando na internet...';
+ answer.textContent='Procurando informações...';
+
+ try{
+  const params=new URLSearchParams({
+   action:'query',
+   generator:'search',
+   gsrsearch:q,
+   gsrnamespace:'0',
+   gsrlimit:'5',
+   prop:'extracts',
+   exintro:'1',
+   explaintext:'1',
+   exchars:'1000',
+   format:'json',
+   origin:'*'
+  });
+
+  const response=await fetch(
+   'https://pt.wikipedia.org/w/api.php?'+params
+  );
+
+  if(!response.ok)throw new Error('Falha na pesquisa.');
+
+  const data=await response.json();
+  const pages=Object.values(data.query?.pages||{});
+
+  if(!pages.length){
+   answer.textContent='Não encontrei resultados. Tente outras palavras.';
+   status.textContent='Pesquisa concluída.';
+   return;
+  }
+
+  lastAnswer=pages.map((p,i)=>{
+   const url='https://pt.wikipedia.org/wiki/'+
+   encodeURIComponent(p.title.replace(/ /g,'_'));
+   return `${i+1}. ${p.title}\n${p.extract||'Sem resumo disponível.'}\nFonte: ${url}`;
+  }).join('\n\n');
+
+  answer.textContent=lastAnswer;
+  status.textContent='🐻 Encontrei informações para você!';
+  speak(lastAnswer);
+
+ }catch(error){
+  answer.textContent='Erro: '+error.message;
+  status.textContent='Não consegui pesquisar.';
+ }
+}
+
+function speak(text){
+ if(!text)return;
+ if(!('speechSynthesis' in window)){
+  status.textContent='Voz não suportada neste navegador.';
+  return;
+ }
+ speechSynthesis.cancel();
+ const msg=new SpeechSynthesisUtterance(text);
+ msg.lang='pt-BR';
+ msg.pitch=1.25;
+ msg.rate=0.95;
+ msg.onstart=()=>{
+  document.getElementById('bear').textContent='🐻';
+  status.textContent='Ursinho está falando...';
+ };
+ msg.onend=()=>status.textContent='Pode pesquisar novamente!';
+ speechSynthesis.speak(msg);
+}
+
+document.getElementById('search').onclick=searchWeb;
+document.getElementById('speak').onclick=()=>speak(lastAnswer);
+document.getElementById('stop').onclick=()=>{
+ speechSynthesis.cancel();
+ status.textContent='Voz parada.';
+};
+
+document.getElementById('mic').onclick=()=>{
+ const Recognition=window.SpeechRecognition||
+ window.webkitSpeechRecognition;
+
+ if(!Recognition){
+  status.textContent='Microfone não disponível neste navegador.';
+  return;
+ }
+
+ const rec=new Recognition();
+ rec.lang='pt-BR';
+ rec.onstart=()=>status.textContent='Estou ouvindo...';
+ rec.onresult=e=>{
+  question.value=e.results[0][0].transcript;
+  searchWeb();
+ };
+ rec.onerror=()=>status.textContent='Erro no microfone.';
+ rec.start();
+};
+
+question.addEventListener('keydown',e=>{
+ if(e.key==='Enter')searchWeb();
+});
+</script>
+</body>
+</html>
